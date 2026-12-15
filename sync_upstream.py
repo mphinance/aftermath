@@ -47,7 +47,7 @@ def fetch(url):
         return json.loads(r.read().decode("utf-8"))
 
 
-def validate(up, current_count):
+def validate(up, current_count, allow_shrink=False):
     if not isinstance(up, list) or not up:
         return "upstream is not a non-empty list"
     names, ids = set(), set()
@@ -60,14 +60,15 @@ def validate(up, current_count):
         if k in names or a["listing_id"] in ids:
             return f"duplicate username or listing_id: {a['username']} / {a['listing_id']}"
         names.add(k); ids.add(a["listing_id"])
-    if current_count and len(up) < 0.8 * current_count:
-        return f"upstream shrank from {current_count} to {len(up)} (more than 20%), refusing to overwrite"
+    if not allow_shrink and current_count and len(up) < 0.8 * current_count:
+        return f"upstream shrank from {current_count} to {len(up)} (more than 20%), refusing to overwrite; rerun with --allow-shrink if the owner really delisted them"
     return None
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true", help="accept a list more than 20%% shorter (every other check still runs)")
     ap.add_argument("--url", default=URL)
     ap.add_argument("--file", default=str(BASE / "accounts.json"))
     a = ap.parse_args()
@@ -77,7 +78,7 @@ def main():
         up = fetch(a.url)
     except Exception as e:
         print(f"sync_upstream: download failed: {e}", file=sys.stderr); return 2
-    bad = validate(up, len(mine))
+    bad = validate(up, len(mine), a.allow_shrink)
     if not bad:
         up = fill_derived(up)
     if bad:
