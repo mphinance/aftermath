@@ -6,6 +6,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "refresh_checkout.sh"
 OUTCOMES = "data/telegram_funnel/outcomes.jsonl"      # tracked upstream, outside the server's sparse list
+REPORT = "reports/analysis/funnel_watch.md"           # only the daily run writes it; a capture-run refresh must not revert it
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
        "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull}
 
@@ -66,3 +67,17 @@ def test_failed_fetch_keeps_the_checkout(repos):
     up.rename(up.with_name("gone"))
     assert refresh(server).returncode == 1
     assert (server / "accounts.json").read_text() == "318"
+
+
+def test_new_commit_keeps_the_newest_funnel_watch_report(repos):
+    up, server = repos
+    commit(up, {REPORT: "# Funnel watch: 20261014_0148 -> 20261014_2039\n"})
+    git(server, "sparse-checkout", "set", "--no-cone", "/accounts.json", "/tool.py", f"/{REPORT}")
+    assert refresh(server).returncode == 0
+    newest = "# Funnel watch: 20261214_1815 -> 20261215_1815\n"
+    write(server, REPORT, newest)              # what tg_watch.py does in the daily run
+    commit(up, {"tool.py": "v2"})              # then somebody pushes before the after-close capture run
+    r = refresh(server)
+    assert r.returncode == 0, r.stderr
+    assert (server / "tool.py").read_text() == "v2"
+    assert (server / REPORT).read_text() == newest

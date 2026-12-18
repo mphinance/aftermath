@@ -6,12 +6,13 @@
 # Why: the pipeline's working files are also tracked in git. `git reset --hard` puts the committed copy back (accounts.json
 # fell from 318 rows to the committed 159, so funnel.json was refused), and it DELETES a tracked file that is outside the
 # sparse list (outcomes.jsonl, funnel_tickers.json), so the next export had 0 scored callouts.
+# funnel_watch.md is kept too: only the daily run writes it, so a reset by the capture run left the committed October report.
 #   1. origin/main has not moved: touch nothing.
 #   2. it moved: reset, then put the server's copy of every STATE file back.
 # A committed change to a STATE file therefore does not reach the server; accounts.json is refreshed by sync_upstream.py.
 set -u
 cd "${CHECKOUT_DIR:-$(dirname "$0")/..}" || exit 1
-STATE="accounts.json data/telegram_funnel/recon.json data/telegram_funnel/outcomes.jsonl reports/analysis/funnel_tickers.json"
+STATE="accounts.json data/telegram_funnel/recon.json data/telegram_funnel/outcomes.jsonl reports/analysis/funnel_tickers.json reports/analysis/funnel_watch.md"
 git fetch -q --depth 1 origin main || { echo "refresh_checkout: fetch failed, keeping the current checkout" >&2; exit 1; }
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && exit 0
 KEEP="$(mktemp -d)" || exit 1
