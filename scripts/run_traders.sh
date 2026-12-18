@@ -1,10 +1,10 @@
 #!/bin/bash
 # Trader-source refresh (Coolify host cron). Passive: public AfterHour API reads only (no auth, no posting).
 # Pulls every entry in trader_watchlist.json, rebuilds api/trader-signals.json, publishes it atomically to the webroot.
-# Mirrors scripts/run_watch.sh: hard reset to origin/main, own PATH, log under reports/, non-zero exit on failure.
+# Mirrors scripts/run_watch.sh: refresh_checkout.sh to origin/main, own PATH, log under reports/, non-zero exit on failure.
 # Run from a checkout of this repo (server: /home/mph/apps/aftermath-watch); the checkout is hard-reset every run,
 # so never hand-edit it. Needs in the sparse list: pull_trader_posts.py build_trader_signals.py afterhour.py
-# trader_watchlist.json scripts/run_traders.sh (plus whatever build_trader_signals.py imports).
+# trader_watchlist.json scripts/run_traders.sh scripts/refresh_checkout.sh (plus whatever build_trader_signals.py imports).
 set -u
 export PATH="/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 cd "$(dirname "$0")/.." || exit 1
@@ -19,10 +19,9 @@ exec 9>/tmp/aftermath-traders.lock
 flock -n 9 || { log "another run holds the lock, skipping"; exit 0; }
 
 log "start"
-# Hard reset to origin/main (skipped when SKIP_RESET=1, e.g. local test runs)
+# Fast-forward to origin/main, keeping the funnel pipeline's state files (skipped when SKIP_RESET=1, e.g. local test runs)
 if [ "${SKIP_RESET:-0}" != "1" ]; then
-  git fetch --quiet origin main >>"$LOG" 2>&1 || fail "git fetch"
-  git reset --hard --quiet origin/main >>"$LOG" 2>&1 || fail "git reset"
+  bash scripts/refresh_checkout.sh >>"$LOG" 2>&1 || fail "refresh_checkout.sh"
 fi
 
 # Freshness stamp: only publish a file built by THIS run, never the committed copy from the reset

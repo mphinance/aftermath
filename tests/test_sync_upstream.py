@@ -19,6 +19,8 @@ def test_validate_rejects_duplicates_bad_tier_and_shrink():
     assert "duplicate" in su.validate([row("a", 1), row("b", 1)], 0)
     assert "tier" in su.validate([row("a", 1, tier="nope")], 0)
     assert "shrank" in su.validate([row("a", 1)], 10)
+    assert su.validate([row("a", 1)], 10, allow_shrink=True) is None
+    assert "duplicate" in su.validate([row("a", 1), row("A", 2)], 10, allow_shrink=True)
     assert su.validate([], 0) is not None and su.validate({"x": 1}, 0) is not None
 
 

@@ -13,7 +13,7 @@ def run(tmp, new, live, key, force="0"):
         l.write_text(json.dumps(live))
     elif l.exists():
         l.unlink()
-    return subprocess.run([sys.executable, "-c", GATE, str(n), str(l), key, force], capture_output=True, text=True).returncode
+    return subprocess.run([sys.executable, "-c", GATE, str(n), str(l), key, force, str(tmp / "overrides.log"), "recount"], capture_output=True, text=True).returncode
 
 
 def sc(o, f):
@@ -71,3 +71,38 @@ def test_option_paths_cannot_shrink_but_can_grow_and_first_publish():
     assert run(tmp, paths(2600), paths(2696), "paths") == 0         # within the 80% tolerance
     assert run(tmp, paths(0), None, "paths") == 1                   # empty is never published
     assert run(tmp, paths(10), None, "paths") == 0                  # first publish
+
+
+def test_full_export_cannot_lose_its_scored_outcomes(tmp_path):
+    live = {"count": 29000, "path_count": 3940, "scored_count": 2332}
+    assert run(tmp_path, {**live, "count": 29448, "scored_count": 0}, live, "callsfull") == 1
+    assert run(tmp_path, {**live, "scored_count": 2340}, {**live, "scored_count": 0}, "callsfull") == 0     # recovery
+
+
+def test_override_is_recorded_only_when_it_was_needed(tmp_path):
+    log = tmp_path / "overrides.log"
+    assert run(tmp_path, {"count": 320}, {"count": 315}, "funnel", force="1") == 0
+    assert not log.exists()
+    assert run(tmp_path, {"count": 159}, {"count": 315}, "funnel") == 1
+    assert not log.exists()
+    assert run(tmp_path, {"count": 159}, {"count": 315}, "funnel", force="1") == 0
+    assert "live 315 -> new 159 reason: recount" in log.read_text()
+    assert run(tmp_path, {"count": 0}, {"count": 315}, "funnel", force="1") == 1      # empty is never published
+
+
+def forced(name, **env):
+    fn = re.search(r"^forced\(\) \{.*?^\}", SRC, re.S | re.M).group(0)
+    return subprocess.run(["bash", "-c", f'set -u\n{fn}\nforced "$1"', "x", name], env={"PATH": "/usr/bin:/bin", **env}).returncode == 0
+
+
+def test_override_names_files_and_needs_a_reason():
+    assert not forced("funnel.json")
+    assert not forced("funnel.json", FORCE_PUBLISH="funnel.json")
+    assert forced("funnel.json", FORCE_PUBLISH="funnel.json", FORCE_REASON="delisted")
+    assert not forced("funnel-calls.json", FORCE_PUBLISH="funnel.json", FORCE_REASON="delisted")
+    assert forced("funnel-calls.json", FORCE_PUBLISH="1", FORCE_REASON="delisted")
+
+
+def test_both_modes_sync_the_account_list():
+    sync, branch = SRC.index("python3 sync_upstream.py"), SRC.index('if [ "$MODE" = "capture" ]; then')
+    assert sync < branch and SRC.count("python3 sync_upstream.py") == 1
